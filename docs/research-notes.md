@@ -51,9 +51,16 @@ Findings from 2026-10-24, used by the tool's game detection.
 - **Version:** `Content\appxmanifest.xml`, `Identity` element: `Name="Microsoft.ForteBaseGame"`,
   `Version="3.461.691.0"`. `MicrosoftGame.Config` has the same version. The exe has no
   readable version information.
-- **Steam** (untested, no Steam copy here): libraries are listed as `"path"` values in
-  `<Steam>\steamapps\libraryfolders.vdf`; games are in `<library>\steamapps\common\<folder>`.
-  The Steam folder name and whether it has `appxmanifest.xml` are unknown.
+- **Steam** (seen on 2026-12-04, build 498592, app id 2483190): libraries are listed as
+  `"path"` values in `<Steam>\steamapps\libraryfolders.vdf`; the game is in
+  `<library>\steamapps\common\ForzaHorizon6`, with `forzahorizon6.exe` and `media\`
+  directly in it (no `Content` folder).
+  - There is no `appxmanifest.xml`, so the tool reports the version as `unknown`.
+    `MicrosoftGame.Config` is there and has a version.
+  - The language Steam uses for the game is in
+    `<library>\steamapps\appmanifest_2483190.acf`, `UserConfig` → `language`
+    (`english`, `brazilian`, ...).
+  - See [Steam build](#steam-build-2026-12-04) for what differs when patching.
 
 ## How prompts are drawn
 
@@ -306,7 +313,7 @@ The clutch axis number has not been recorded yet. The D-pad is POV switch 1.
 | Settings → Controls → Wheel, D-pad | Installed (revision 5) | 2026-10-24 |
 | English game language | Strings added, not tested in game | — |
 | Other languages | Generated from the string tables by the tool (plan 002), not tested | — |
-| Steam build | Not tested | — |
+| Steam build | The patched game starts and keeps running once `UI.zip` keeps its original size (see [Steam build](#steam-build-2026-12-04)). Icons in prompts and in the Settings list not yet checked in game | 2026-12-04 |
 | Tool 0.1.0-test-002 on a copy of the original files | ZIP rules, 3 changed XAML entries, 58 Settings triggers (BR + EN), textures decoded within 1.5/255 of the profile PNGs; Apply/Restore round trip byte-identical | 2026-10-24 |
 | Tool 0.1.0-test-002 in game | Validated by the user: Apply, icons in prompts and in the Settings list, Restore | 2026-10-24 |
 | Tool 0.2.0-test-003 | New window only; patch unchanged. Smoke test on the fake install passes; Install and Restore validated by the user in game | 2026-10-24 |
@@ -325,6 +332,73 @@ The clutch axis number has not been recorded yet. The D-pad is POV switch 1.
 
 Status is decided by the file hashes, not by the manifest version, so an update that does
 not touch the three files leaves the patch working.
+
+## Steam build (2026-12-04)
+
+First tests on a Steam install: build 498592, all 24 languages installed, Logitech G923
+(Xbox version, 16 mapped buttons, D-pad as POV), Windows and Steam both in English.
+
+- **Finding: the game quits at startup when `UI.zip` changes size.** With tool 0.3.0 the
+  patched game exited by itself 12–30 s after launch, with exit code 0 and no crash
+  report (three launches by the user, then reproduced). Steam's `gameprocess_log.txt`
+  shows the start and the exit of each launch.
+- **Cause.** On Steam every language's string table has content, so the Settings
+  texts are generated for 24 languages instead of the 2 of the research install.
+  `Scenes/Anthem/A_InputOptions.xaml` grew from 32 KB to 303 KB and its compressed size
+  from 4,424 to 10,599 bytes. The entry no longer fit in the two 4096-byte blocks it had,
+  every later entry moved down one block and the archive grew by 4,096 bytes.
+- **How it was isolated** (each line is one launch; "runs" means still running after
+  60–75 s, when the test closed the game):
+
+  | `UI.zip` | Size | Result |
+  |---|---|---|
+  | Original, with both patched `WheelIcons.zip` | 2,535,012 | Runs |
+  | Only `Global_Textures.xaml` patched | 2,535,012 | Runs |
+  | `Global_Textures.xaml` and `Global_DefaultStyles.xaml` patched | 2,535,012 | Runs |
+  | All three, Settings texts for EN + BR | 2,535,012 | Runs |
+  | All three, 14 Latin-script languages (217 triggers, 162 KB XAML) | 2,535,012 | Runs |
+  | All three, EN CZ PL HU TR | 2,535,012 | Runs |
+  | All three, EN EL RU JP KO CHS CHT (174 substitutions) | 2,535,012 | Runs |
+  | All three, 18 languages (297 triggers) | 2,539,108 | Quits |
+  | All three, 11 languages (202 substitutions) | 2,539,108 | Quits |
+  | All three, 24 languages (tool 0.3.0) | 2,539,108 | Quits |
+  | Original entries untouched, one small entry appended | 2,537,268 | Quits |
+
+  - The language, the script, the number of triggers and the number of substitutions do
+    not matter; the archive size does. Even an untouched archive with one extra entry
+    makes the game quit.
+  - Not known: whether the game checks the file size itself or the position of the
+    central directory, and whether the Xbox app build has the same check. On the research
+    install the patch never outgrew the entry's blocks, so it would not have shown.
+  - Both `WheelIcons.zip` change size (new entries are appended) and the game still
+    starts. Whether the appended textures (buttons 17 and up) show in game on Steam is
+    not checked yet.
+- **Rule adopted.** The patched `UI.zip` must have the original size and every entry's
+  data at its original offset (`AlignedZip.HasSameLayout`). A replaced entry has to fit
+  in the blocks its original had.
+  - The Settings texts are added one language at a time while the archive keeps its
+    layout: first the language Steam has for the game, then the Windows display language,
+    then English, then the others. Languages that do not fit are reported after the
+    install ("no room left in the game's UI archive"); their Settings list keeps the text.
+  - With the G923 profile (16 buttons) 14 of the 24 languages fit. More buttons leave
+    room for fewer languages.
+  - If not even one language fits, the install is refused before any file is touched.
+- **Result.** Tool 0.4.0-test-g923, G923 profile with its own icons, installed through
+  Core: `UI.zip` 2,535,012 bytes, the game runs (90 s, then closed by the test).
+- **In game (2026-12-04, contributor's screenshot, tool 0.4.0-test-005, English).**
+  **Settings → Controls → Wheel** shows the G923 profile's own icons for buttons 1, 4,
+  5, 6, 7, 8 and 9 (A, Y, both paddles, Menu, View, RSB); the picture is
+  `docs/images/in-game-custom-icons.png`. So the Settings-list triggers and the replaced
+  textures work on the Steam build, with custom per-profile art.
+  - The icons' white edge blends into the list's white rows, as intended; it is meant
+    for dark backgrounds.
+  - The LB/RB lettering inside the paddle shapes is barely readable at this size; the
+    shape identifies the button.
+  - Not seen yet on Steam: prompts during play, the selected (dark) row, and the
+    appended textures of buttons 19–23.
+- **Open:** a more compact way to match the Settings texts (for example one
+  substitution per language that reduces the text to the button number) would let every
+  language fit. Not tried.
 
 ## Prompt sharpness (accepted limitation)
 

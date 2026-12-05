@@ -211,6 +211,24 @@ public static class AlignedZip
         return ms.ToArray();
     }
 
+    /// <summary>
+    /// True when <paramref name="rewritten"/> has the size of <paramref name="original"/> and the same entries
+    /// with their data at the same offsets, so nothing in the archive moved. The game refuses to start when its
+    /// UI archive changes size (seen on the Steam build, 2026-12-04).
+    /// </summary>
+    public static bool HasSameLayout(byte[] original, byte[] rewritten)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        ArgumentNullException.ThrowIfNull(rewritten);
+        if (original.Length != rewritten.Length)
+            return false;
+
+        var before = Parse(original);
+        var after = Parse(rewritten);
+        return before.Count == after.Count
+            && before.Zip(after).All(pair => pair.First.Name == pair.Second.Name && pair.First.DataStart == pair.Second.DataStart);
+    }
+
     public static void Verify(byte[] zip)
     {
         foreach (var entry in Parse(zip))

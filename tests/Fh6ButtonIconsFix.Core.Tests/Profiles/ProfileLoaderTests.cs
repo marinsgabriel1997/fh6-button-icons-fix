@@ -121,6 +121,82 @@ public sealed class ProfileLoaderTests : IDisposable
         Assert.Equal(DpadMode.Game, profile.Dpad);
     }
 
+    private static readonly byte[] PngHeader = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+    private static string AddIcon(string profileFolder, string fileName, byte[] content)
+    {
+        var icons = Path.Combine(profileFolder, "icons");
+        Directory.CreateDirectory(icons);
+        var path = Path.Combine(icons, fileName);
+        File.WriteAllBytes(path, content);
+        return path;
+    }
+
+    [Fact]
+    public void Load_CustomIcon_ReplacesTheBuiltInArtOfThatSymbolOnly()
+    {
+        var folder = MakeProfile("test-wheel", ValidJson);
+        var custom = AddIcon(folder, "plus.png", PngHeader);
+        AddIcon(folder, "horn.png", PngHeader); // a symbol the profile does not use
+        AddIcon(folder, "notes.txt", [1, 2, 3]); // not a PNG file name: ignored
+
+        var profile = Load(folder).Profile!;
+
+        Assert.All(profile.Buttons.Where(b => b.SymbolId == "plus"), b => Assert.Equal(Path.GetFullPath(custom), b.IconPath));
+        Assert.Equal(Symbols.PngPath("cross", SymbolStyle.Xbox), profile.Buttons.Single(b => b.SymbolId == "cross").IconPath);
+    }
+
+    [Theory]
+    [InlineData("lsb.png")]
+    [InlineData("Plus.png")]
+    [InlineData("plus.PNG")]
+    public void Load_CustomIconNotNamedAfterASymbol_IsInvalid(string fileName)
+    {
+        var folder = MakeProfile("test-wheel", ValidJson);
+        AddIcon(folder, fileName, PngHeader);
+
+        var result = Load(folder);
+
+        Assert.False(result.IsValid);
+        Assert.Equal($"icons/{fileName}: the file name must be a symbol id followed by .png, such as l3.png", Assert.Single(result.Errors));
+    }
+
+    [Fact]
+    public void Load_CustomIconThatIsNotAPng_IsInvalid()
+    {
+        var folder = MakeProfile("test-wheel", ValidJson);
+        AddIcon(folder, "plus.png", "<svg/>"u8.ToArray());
+
+        var result = Load(folder);
+
+        Assert.False(result.IsValid);
+        Assert.Equal("icons/plus.png: not a PNG image", Assert.Single(result.Errors));
+    }
+
+    [Fact]
+    public void Load_CustomLabel_ReplacesTheBuiltInLabelOfThatSymbolOnly()
+    {
+        var json = Replace(ValidJson, "\"dpad\": \"none\"", "\"dpad\": \"none\", \"labels\": { \"plus\": \" Left paddle \" }");
+
+        var profile = Load(MakeProfile("test-wheel", json)).Profile!;
+
+        Assert.All(profile.Buttons.Where(b => b.SymbolId == "plus"), b => Assert.Equal("Left paddle", b.Label));
+        Assert.Equal("A", profile.Buttons.Single(b => b.SymbolId == "cross").Label);
+    }
+
+    [Theory]
+    [InlineData("[]", "labels: must be an object of symbol id to text")]
+    [InlineData("{ \"lsb\": \"LSB\" }", "labels.lsb: unknown symbol id 'lsb'")]
+    [InlineData("{ \"plus\": \"  \" }", "labels.plus: must be a text of 1 to 24 characters")]
+    [InlineData("{ \"plus\": 3 }", "labels.plus: must be a text of 1 to 24 characters")]
+    [InlineData("{ \"plus\": \"1234567890123456789012345\" }", "labels.plus: must be a text of 1 to 24 characters")]
+    public void Load_BadLabels_AreInvalid(string labels, string error)
+    {
+        var json = Replace(ValidJson, "\"dpad\": \"none\"", "\"dpad\": \"none\", \"labels\": " + labels);
+
+        Assert.Equal(error, Assert.Single(Invalid(json).Errors));
+    }
+
     [Fact]
     public void Load_EmptyAuthors_IsValid()
     {

@@ -19,6 +19,9 @@
   - Plan 004 renamed the project, added the profile builder, the wheel catalog, the
     built-in symbols and a diagnostic log (`logs\app.log` in the data folder); its
     Milestone was accepted on 2026-11-07 (0.3.0, tagged `v0.3.0`).
+  - Plan 005 (in progress) fixes the startup quit on Steam installs with many languages
+    and adds per-profile icons and labels, the Customize window and the Logitech G923
+    (Xbox) profile. It comes from a contributor's fork and waits for its Milestone.
   - For development, the environment variable `FH6BIF_DATA_DIR` makes the app keep its
     state and backups in another folder instead of `%LOCALAPPDATA%\fh6-button-icons-fix`.
 - Decided stack for the tool: C# / .NET 10 LTS and WPF, published as a self-contained
@@ -35,7 +38,8 @@
 
 - Everything in the project is written in English: code, comments, docs, UI text,
   plans, commit messages, templates. There are no translated docs.
-- Talk to the user in Portuguese (pt-BR) in the chat.
+- In the chat, answer in the language the user usually writes in. When that is not clear,
+  default to Portuguese (pt-BR).
 
 ## Environment and commands
 
@@ -192,6 +196,8 @@ The research behind these rules is in `docs/research-notes.md`; the process is i
   - Every CRC must be valid.
   - Every entry's data must start on a 4096-byte boundary.
   - Only the intended entries may differ.
+  - `UI.zip` keeps its original size and every entry's data offset: the game quits at
+    startup when this archive changes size (Steam build, 2026-12-04).
 - **XAML:**
   - Edited files stay pure ASCII with no BOM, using character references such as
     `&#xE3;`.

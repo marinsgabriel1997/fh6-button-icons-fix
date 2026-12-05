@@ -2,7 +2,8 @@
 
 A wheel profile tells `fh6-button-icons-fix` which symbol to show for each button number
 of one wheel model. Profiles are plain data: adding a wheel needs no code changes, and
-no art. The app ships the symbol art itself.
+no art. The app ships the symbol art itself; a profile may bring its own pictures and
+names for some buttons.
 
 This is format version **2**. Format 1 (one PNG per button) is no longer read. A change
 that breaks existing profiles needs a new `formatVersion`.
@@ -21,6 +22,11 @@ fh6-button-icons-fix.exe
 profiles/
   logitech-g29/
     profile.json
+  logitech-g923-xbox/
+    profile.json
+    icons/            (optional)
+      l1.png
+      l3.png
 symbols/
   playstation/  xbox/  common/
 ```
@@ -63,6 +69,7 @@ error, and the shipped one is used.
 | `issue` | No | The `https` link to the mapping's GitHub issue, where players vote |
 | `buttons` | Yes | At least one entry; keys are button numbers `1`–`128`, values are symbol ids |
 | `dpad` | No | `"game"` (the default) shows the game's own D-pad icons for POV switch 1 in the Settings list; `"none"` leaves it as text |
+| `labels` | No | The profile's own names for symbols: an object of symbol id to a text of 1–24 characters, such as `{ "l1": "Left paddle" }` |
 
 Button numbers are the ones the game shows in Settings → Controls → Wheel
 ("Button N"). They are **1-based**. See
@@ -97,7 +104,34 @@ the same in both styles.
 | Extra | `enter`, `back`, `horn`, `star`, `num-1` – `num-6` |
 
 The art is in `symbols/playstation/`, `symbols/xbox/` and `symbols/common/` as
-400×400 PNGs, drawn by `tools/make-symbols`. Custom per-profile icons are not supported.
+400×400 PNGs, drawn by `tools/make-symbols`.
+
+## Custom icons and labels
+
+A profile can replace the art and the name of any symbol it uses, to show a button the
+way it looks on that wheel.
+
+- **Icons:** a PNG named after the symbol id in the profile's `icons` folder, such as
+  `icons/l3.png`, is used instead of the built-in art of that symbol for this profile.
+  - Use a transparent background, ideally 400×400. Any size and shape works; the app
+    fits it into the game's square texture.
+  - Keep it bold: the game draws it at about 40 pixels (see
+    [how-it-works.md](how-it-works.md#e-draw-the-icons)).
+  - Give a dark button a light edge of about 16 pixels (at 400×400), so it stays visible
+    on the game's dark backgrounds; a thinner line does not survive at the game's size.
+  - Centre the art in the square, and give buttons that belong together (A/B/X/Y, a
+    left/right pair) legends of the same size and position.
+  - The [Logitech G923 (Xbox) profile](../profiles/logitech-g923-xbox/) is a complete
+    example: black buttons with a white edge, white legends and coloured A/B/X/Y.
+  - Only `.png` files are read. A `.png` that is not named after a symbol id, or is not
+    a PNG image, makes the profile invalid, so a typo is noticed.
+- **Labels:** the optional `labels` object gives a symbol another name in the app, such
+  as `"l3": "LSB"`. The game shows only the icons, so labels change nothing in game.
+- **In the app:** a profile made on the PC has a **Customize** link in the wheel card,
+  and the builder offers the same screen after saving. It copies the chosen pictures into
+  `icons/` and writes `labels`. Profiles shipped with the app are not edited.
+- Custom icons are not part of the mapping the builder sends to the developer; that is
+  the `profile.json` text only.
 
 ## Validation
 
@@ -108,6 +142,8 @@ selector. A profile with errors cannot be applied. Typical errors:
 - `id` different from the folder name, or already used by another profile;
 - an unknown `style`;
 - a button number outside `1`–`128`;
-- an unknown symbol id.
+- an unknown symbol id;
+- a file in `icons/` that is not `<symbol id>.png` or not a PNG image;
+- a label for an unknown symbol, or one that is empty or longer than 24 characters.
 
 Unknown fields are ignored, so newer optional fields do not break older profiles.

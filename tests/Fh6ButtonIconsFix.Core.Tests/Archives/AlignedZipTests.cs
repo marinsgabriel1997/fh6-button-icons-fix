@@ -246,6 +246,22 @@ public class AlignedZipTests
     }
 
     [Fact]
+    public void HasSameLayout_IsTrueOnlyWhileNothingMovesOrIsAdded()
+    {
+        var original = AlignedZip.Rewrite(Sample(), NoReplacements, NoAdditions);
+
+        var sameSlot = AlignedZip.Rewrite(original, new Dictionary<string, byte[]> { ["b.txt"] = Text(new string('c', 6000)) }, NoAdditions);
+        var grown = AlignedZip.Rewrite(original, new Dictionary<string, byte[]> { ["b.txt"] = Noise(9000, 7) }, NoAdditions);
+        var added = AlignedZip.Rewrite(original, NoReplacements, [new("new.txt", Text("x"))]);
+
+        Assert.True(AlignedZip.HasSameLayout(original, original));
+        Assert.True(AlignedZip.HasSameLayout(original, sameSlot));
+        Assert.NotEqual(original, sameSlot);
+        Assert.False(AlignedZip.HasSameLayout(original, grown));
+        Assert.False(AlignedZip.HasSameLayout(original, added));
+    }
+
+    [Fact]
     public void Rewrite_IsIdempotent()
     {
         var once = AlignedZip.Rewrite(Sample(), NoReplacements,

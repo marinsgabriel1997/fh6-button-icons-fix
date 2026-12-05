@@ -16,7 +16,13 @@ public static class PatchBuilder
     private const string TemplateName = "Wheel_Controller_1.swatchbin";
     private const string MediumPrefix = "Medium/";
 
-    public static PatchResult Build(string originalsFolder, string stringTablesFolder, WheelProfile profile, IProgress<string>? progress = null)
+    /// <param name="preferredLanguages">
+    /// Game language codes to patch first, best first. The patched UI archive must keep the size and layout of
+    /// the original, so languages are added in this order while they fit; the ones left out are reported as skipped.
+    /// </param>
+    public static PatchResult Build(
+        string originalsFolder, string stringTablesFolder, WheelProfile profile, IProgress<string>? progress = null,
+        IReadOnlyList<string>? preferredLanguages = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
         var files = new Dictionary<string, byte[]>();
@@ -73,7 +79,6 @@ public static class PatchBuilder
         }
 
         var numbers = buttons.Select(b => b.Number).ToList();
-        var rows = SettingsTexts.Build(languages.Languages, numbers, profile.Dpad == DpadMode.Game);
         var uiZip = File.ReadAllBytes(GameFiles.ToDiskPath(originalsFolder, GameFiles.UiZip));
         string Read(string entry) => Encoding.ASCII.GetString(AlignedZip.ReadEntry(uiZip, entry));
 
@@ -81,10 +86,43 @@ public static class PatchBuilder
         {
             [UiPatcher.TexturesEntry] = Encoding.ASCII.GetBytes(UiPatcher.PatchTextures(Read(UiPatcher.TexturesEntry), numbers)),
             [UiPatcher.DefaultStylesEntry] = Encoding.ASCII.GetBytes(UiPatcher.PatchDefaultStyles(Read(UiPatcher.DefaultStylesEntry), numbers)),
-            [UiPatcher.InputOptionsEntry] = Encoding.ASCII.GetBytes(UiPatcher.PatchInputOptions(Read(UiPatcher.InputOptionsEntry), numbers, rows)),
         };
-        files[GameFiles.UiZip] = AlignedZip.Rewrite(uiZip, uiReplacements, []);
+        var inputOptions = Read(UiPatcher.InputOptionsEntry);
 
-        return new PatchResult(files, languages.Skipped);
+        // The game does not start when UI.zip changes size, so every patched file has to fit in the space its
+        // entry already has. The Settings texts grow with each language: add them, most likely language first,
+        // while the archive keeps its layout.
+        var included = new List<LanguageTexts>();
+        var noRoom = new List<string>();
+        byte[]? patchedUi = null;
+        foreach (var language in GameLanguagePriority.Order(languages.Languages, preferredLanguages))
+        {
+            var rows = SettingsTexts.Build([.. included, language], numbers, profile.Dpad == DpadMode.Game);
+            uiReplacements[UiPatcher.InputOptionsEntry] = Encoding.ASCII.GetBytes(UiPatcher.PatchInputOptions(inputOptions, numbers, rows));
+            var candidate = AlignedZip.Rewrite(uiZip, uiReplacements, []);
+            if (AlignedZip.HasSameLayout(uiZip, candidate))
+            {
+                included.Add(language);
+                patchedUi = candidate;
+            }
+            else
+            {
+                noRoom.Add(language.Code);
+            }
+        }
+
+        if (patchedUi is null)
+        {
+            throw new InstallException(
+                "The icons of this profile do not fit in the game's UI archive without changing its size, and the game does not start when that archive changes size.");
+        }
+
+        AppLog.Info("install", $"Settings texts patched for {string.Join(", ", included.Select(l => l.Code))}; no room for {(noRoom.Count == 0 ? "none" : string.Join(", ", noRoom))}");
+        files[GameFiles.UiZip] = patchedUi;
+
+        var skipped = languages.Skipped.ToList();
+        if (noRoom.Count > 0)
+            skipped.Add($"{string.Join(", ", noRoom.Order(StringComparer.Ordinal))}: no room left in the game's UI archive");
+        return new PatchResult(files, skipped);
     }
 }

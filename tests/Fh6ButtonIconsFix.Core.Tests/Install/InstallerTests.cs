@@ -1,6 +1,8 @@
 using System.Text;
 using Fh6ButtonIconsFix.Core.Archives;
 using Fh6ButtonIconsFix.Core.Install;
+using Fh6ButtonIconsFix.Core.StringTables;
+using Fh6ButtonIconsFix.Core.Tests.StringTables;
 using Fh6ButtonIconsFix.Core.Textures;
 using Fh6ButtonIconsFix.Core.Xaml;
 
@@ -322,6 +324,55 @@ public class InstallerTests : IDisposable
         File.Delete(_game.Path_(GameFiles.UiZip));
 
         Assert.Throws<InstallException>(() => _game.NewInstaller().GetStatus(_game.Install));
+    }
+
+    // Each language gets a long text that does not compress, so only a few fit in the entry's block.
+    private void AddBulkyLanguages(int count)
+    {
+        var tables = GameFiles.ToDiskPath(_game.Content, GameFiles.StringTablesFolder);
+        var random = new Random(1);
+        for (var i = 1; i <= count; i++)
+        {
+            var strings = StringTableTestData.English();
+            strings["IDS_Device"] = Convert.ToHexString(random.GetItems(Enumerable.Range(0, 256).Select(b => (byte)b).ToArray(), 300)) + " {0}: {1}";
+            File.WriteAllBytes(
+                Path.Combine(tables, $"L{i:00}.zip"),
+                StringTableTestData.Zip(GameLanguages.TableEntry, StringTableTestData.Build(strings)));
+        }
+    }
+
+    [Fact]
+    public void PatchBuilder_KeepsTheUiArchiveLayout_AndLeavesOutLanguagesThatDoNotFit()
+    {
+        AddBulkyLanguages(30);
+        var profile = _game.MakeProfile("wheel-a", "Wheel A", 1, 2, 3);
+        var original = _game.Read(GameFiles.UiZip);
+
+        var result = PatchBuilder.Build(
+            _game.Content, GameFiles.ToDiskPath(_game.Content, GameFiles.StringTablesFolder), profile, null, ["L30"]);
+
+        var patched = result.Files[GameFiles.UiZip];
+        Assert.True(AlignedZip.HasSameLayout(original, patched));
+        var xaml = Encoding.ASCII.GetString(AlignedZip.ReadEntry(patched, UiPatcher.InputOptionsEntry));
+        Assert.Contains("Device 1: Button 1", xaml); // English always comes right after the preferred languages
+        var skipped = Assert.Single(result.SkippedLanguages);
+        Assert.EndsWith(": no room left in the game's UI archive", skipped);
+        Assert.DoesNotContain("L30", skipped); // the preferred language got in first
+        Assert.DoesNotContain("EN", skipped.Split(':')[0].Split(", "));
+        Assert.Contains("L29", skipped);
+    }
+
+    [Fact]
+    public void Apply_WithMoreLanguagesThanFit_InstallsAndReportsTheOnesLeftOut()
+    {
+        AddBulkyLanguages(30);
+        var original = _game.Read(GameFiles.UiZip);
+
+        var result = _game.NewInstaller().Apply(_game.Install, _game.MakeProfile("wheel-a", "Wheel A", 1, 2, 3));
+
+        Assert.Single(result.SkippedLanguages);
+        Assert.True(AlignedZip.HasSameLayout(original, _game.Read(GameFiles.UiZip)));
+        Assert.Equal(InstallStatusKind.Patched, _game.NewInstaller().GetStatus(_game.Install).Kind);
     }
 
     [Fact]

@@ -341,6 +341,8 @@ public partial class MainWindow : Window
         var image = new BitmapImage();
         image.BeginInit();
         image.CacheOption = BitmapCacheOption.OnLoad;
+        // A profile's own picture can be replaced under the same path, so the image cache is skipped.
+        image.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
         image.UriSource = new Uri(path);
         image.DecodePixelWidth = 128; // the sources are large; the preview is drawn at 48 px
         image.EndInit();
@@ -770,11 +772,26 @@ public partial class MainWindow : Window
         // Inline in the same line, so the row keeps its height and nothing moves. Only profiles made on this PC.
         if (profile.Source == ProfileSource.Local && !_busy && !IsMapping)
         {
+            var customize = new Hyperlink(new Run("Customize")) { Cursor = Cursors.Hand };
+            customize.Click += OnCustomizeProfile;
+            MappingText.Inlines.Add(new Run(" · "));
+            MappingText.Inlines.Add(customize);
             var delete = new Hyperlink(new Run("Delete")) { Cursor = Cursors.Hand };
             delete.Click += OnDeleteProfile;
             MappingText.Inlines.Add(new Run(" · "));
             MappingText.Inlines.Add(delete);
         }
+    }
+
+    private void OnCustomizeProfile(object sender, RoutedEventArgs e)
+    {
+        if (_busy || IsMapping || ActiveProfile is not { Source: ProfileSource.Local } profile)
+            return;
+
+        var symbols = new SymbolSet(Path.Combine(AppContext.BaseDirectory, SymbolSet.FolderName));
+        if (CustomizeWindow.Show(this, profile, symbols))
+            LoadProfiles(profile.Id);
+        UpdateUi();
     }
 
     private void OnDeleteProfile(object sender, RoutedEventArgs e)

@@ -36,7 +36,7 @@ We change three game files and add nothing else to the install:
 | Store | Typical `Content` folder |
 |---|---|
 | Xbox app / Microsoft Store | `<drive>\XboxGames\Forza Horizon 6\Content` (here: `D:\JOGOS\MICROSOFT\Forza Horizon 6\Content`) |
-| Steam | `<library>\steamapps\common\Forza Horizon 6` (same `media\...` layout, untested) |
+| Steam | `<library>\steamapps\common\ForzaHorizon6` (same `media\...` layout, no `Content` folder) |
 
 The game version is in `Content\appxmanifest.xml`, in the `Identity` element's
 `Version` attribute (tested build: `3.461.691.0`). Record it with every patch: a game
@@ -101,7 +101,9 @@ pulses. Then it saves a profile that maps each number to a symbol id
 ## E. Draw the icons
 
 The app ships one 400×400 RGBA PNG per symbol in `symbols/playstation/`,
-`symbols/xbox/` and `symbols/common/`, so profiles carry no art. The art is centred on
+`symbols/xbox/` and `symbols/common/`, so profiles carry no art unless they want their
+own (a profile's `icons/<symbol-id>.png` replaces the built-in art of that symbol, see
+[profile-format.md](profile-format.md#custom-icons-and-labels)). The art is centred on
 a transparent background, in a style close to the game's own prompts: a plain dark disc
 with the symbol (✕ □ ○ △ in PlayStation colours, A B X Y in Xbox colours, or a text
 label like `R1`, `G3`, `PS`), with **no outer ring**. The G29 icons became the
@@ -256,6 +258,12 @@ The engine is strict about archive layout. Rewrite each ZIP with
 - Entries keep their original order; new texture entries go at the end.
 - Every CRC is valid.
 - Every entry's data starts on a **4096-byte boundary**.
+- **`UI.zip` keeps its original size**, with every entry's data at its original offset.
+  The game quits at startup when this archive changes size (seen on the Steam build), so
+  a patched XAML file has to fit, compressed, in the 4096-byte blocks its original had.
+  The Settings texts are the part that grows: add languages while they fit, the
+  player's own language first. See
+  [research-notes.md](research-notes.md#steam-build-2026-12-04).
 - Only the intended entries differ from the original.
 
 ## I. Verify before installing

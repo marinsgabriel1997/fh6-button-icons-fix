@@ -5,6 +5,27 @@ All notable changes to this project are recorded in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Customize:** give the buttons of a profile you made your own pictures and names, to
+  show them the way they look on your wheel. The builder offers it after saving, and the
+  wheel card has a **Customize** link next to **Delete**.
+- Profiles can carry their own icons (`icons/<symbol id>.png`) and button names
+  (`labels`). See `docs/profile-format.md`.
+- **Logitech G923 (Xbox) profile**, with icons drawn after the wheel's own buttons.
+
+### Fixed
+
+- **Steam:** Forza Horizon 6 closed by itself a few seconds after starting once the icons
+  were installed. The game does not accept a UI archive of a different size, and with
+  every language installed the patch made it bigger. The patch now always keeps the
+  archive's size. When not every language fits, yours goes first and the app tells you
+  which ones were left out (their Settings list keeps the text).
+- The app refuses to install a patch that would change the size of the game's UI
+  archive, instead of leaving a game that does not start.
+
 ## [0.3.0] - 2026-11-07
 
 ### Added

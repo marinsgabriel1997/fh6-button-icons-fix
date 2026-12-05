@@ -87,7 +87,12 @@ player's wheel.
   **Use current files as originals**, with confirmation. If they still carry the patch,
   it asks the player to verify the game files in the Xbox app or Steam.
 - **Game detection:** the Xbox app and Steam installs are found automatically; the
-  player can also browse to the folder. Steam is untested.
+  player can also browse to the folder. On Steam the patched game starts (2026-12-04);
+  the icons in game are not checked there yet.
+- **Custom icons and names:** a profile made on the PC has a **Customize** link in the
+  wheel card (next to **Delete**), and the builder offers it after saving. Its window
+  lists the profile's buttons; each can get the player's own picture (a PNG) and name.
+  See `docs/profile-format.md`.
 - **Backups, state and builder profiles** are kept in
   `%LOCALAPPDATA%\fh6-button-icons-fix\`. Backups are grouped by game version, and
   builder profiles live in its `profiles\` folder.
@@ -173,6 +178,9 @@ These come from how the game's UI works and are documented in
 - **No pedal or steering icons yet.** The game has no art for axes.
 - **Slightly rough icon edges** on small menu prompts.
 - **Languages installed later** are not covered until the patch is applied again.
+- **Not every language fits when all are installed** (Steam). The patched UI archive
+  must keep its original size, so the Settings list is patched for as many languages as
+  fit, the player's own first; the app lists the ones left out after installing.
 - **Game updates remove the patch.** A file verification in the Xbox app or Steam does
   too, and so does a reinstall. The player applies it again.
 - **Modifying game files is against the Forza FAQ.** The tool must say so clearly.

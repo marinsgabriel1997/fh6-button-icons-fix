@@ -11,6 +11,14 @@ public static partial class ProfileLoader
     public const int MaxButton = 128;
     public const string ProfileFileName = "profile.json";
 
+    /// <summary>Optional subfolder of a profile with its own art: <c>&lt;symbol-id&gt;.png</c> replaces that symbol's built-in art.</summary>
+    public const string IconsFolderName = "icons";
+
+    /// <summary>The longest custom label a profile may give a symbol.</summary>
+    public const int MaxLabelLength = 24;
+
+    private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
     [GeneratedRegex("^[a-z0-9]+(-[a-z0-9]+)*$")]
     private static partial Regex IdPattern();
 
@@ -126,7 +134,9 @@ public static partial class ProfileLoader
             var gameVersion = ReadOptionalString(root, "gameVersion", errors);
             var confirmations = ReadConfirmations(root, errors);
             var issue = ReadIssue(root, errors);
-            var buttons = ReadButtons(root, style, symbols, errors);
+            var customIcons = ReadCustomIcons(folderPath, errors);
+            var customLabels = ReadLabels(root, errors);
+            var buttons = ReadButtons(root, style, symbols, customIcons, customLabels, errors);
             var dpad = ReadDpad(root, errors);
 
             if (errors.Count > 0)
@@ -298,7 +308,96 @@ public static partial class ProfileLoader
         return value;
     }
 
-    private static List<ProfileButton>? ReadButtons(JsonElement root, SymbolStyle? style, SymbolSet symbols, List<string> errors)
+    /// <summary>
+    /// The profile's own art, symbol id to PNG path. Only <c>.png</c> files are looked at; one that is not named
+    /// after a symbol id, or is not a PNG, is an error so a typo does not silently fall back to the built-in art.
+    /// </summary>
+    private static Dictionary<string, string> ReadCustomIcons(string folderPath, List<string> errors)
+    {
+        var icons = new Dictionary<string, string>(StringComparer.Ordinal);
+        var folder = Path.Combine(folderPath, IconsFolderName);
+        try
+        {
+            if (!Directory.Exists(folder))
+                return icons;
+
+            foreach (var file in Directory.EnumerateFiles(folder).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+            {
+                var name = Path.GetFileName(file);
+                if (!name.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var path = $"{IconsFolderName}/{name}";
+                var id = name[..^4];
+                if (!name.EndsWith(".png", StringComparison.Ordinal) || !SymbolSet.TryGet(id, out _))
+                {
+                    errors.Add($"{path}: the file name must be a symbol id followed by .png, such as l3.png");
+                    continue;
+                }
+
+                if (!HasPngSignature(file))
+                {
+                    errors.Add($"{path}: not a PNG image");
+                    continue;
+                }
+
+                icons[id] = file;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            errors.Add($"{IconsFolderName}: cannot read the folder ({ex.Message})");
+        }
+
+        return icons;
+    }
+
+    /// <summary>The profile's own names for its symbols (the optional <c>labels</c> object), symbol id to text.</summary>
+    private static Dictionary<string, string> ReadLabels(JsonElement root, List<string> errors)
+    {
+        var labels = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (!root.TryGetProperty("labels", out var element))
+            return labels;
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            errors.Add("labels: must be an object of symbol id to text");
+            return labels;
+        }
+
+        foreach (var property in element.EnumerateObject())
+        {
+            var path = $"labels.{property.Name}";
+            if (!SymbolSet.TryGet(property.Name, out _))
+            {
+                errors.Add($"{path}: unknown symbol id '{property.Name}'");
+                continue;
+            }
+
+            var value = property.Value.ValueKind == JsonValueKind.String ? property.Value.GetString()!.Trim() : "";
+            if (value.Length == 0 || value.Length > MaxLabelLength || value.Any(char.IsControl))
+            {
+                errors.Add($"{path}: must be a text of 1 to {MaxLabelLength} characters");
+                continue;
+            }
+
+            labels[property.Name] = value;
+        }
+
+        return labels;
+    }
+
+    private static bool HasPngSignature(string file)
+    {
+        using var stream = File.OpenRead(file);
+        Span<byte> header = stackalloc byte[8];
+        return stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) == header.Length
+            && header.SequenceEqual(PngSignature);
+    }
+
+    private static List<ProfileButton>? ReadButtons(
+        JsonElement root, SymbolStyle? style, SymbolSet symbols,
+        Dictionary<string, string> customIcons, Dictionary<string, string> customLabels, List<string> errors)
     {
         if (!root.TryGetProperty("buttons", out var element) || element.ValueKind != JsonValueKind.Object)
         {
@@ -340,7 +439,9 @@ public static partial class ProfileLoader
             if (style is null)
                 continue;
 
-            buttons.Add(new ProfileButton(number, symbolId, symbol.Label(style.Value), symbols.PngPath(symbolId, style.Value)));
+            var iconPath = customIcons.TryGetValue(symbolId, out var custom) ? custom : symbols.PngPath(symbolId, style.Value);
+            var label = customLabels.TryGetValue(symbolId, out var customLabel) ? customLabel : symbol.Label(style.Value);
+            buttons.Add(new ProfileButton(number, symbolId, label, iconPath));
         }
 
         if (count == 0)

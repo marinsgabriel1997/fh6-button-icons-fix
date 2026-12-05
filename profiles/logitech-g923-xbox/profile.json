@@ -1,0 +1,33 @@
+{
+  "formatVersion": 2,
+  "id": "logitech-g923-xbox",
+  "model": "Logitech G923 (PC, Xbox One, Xbox Series X|S)",
+  "style": "xbox",
+  "authors": ["arcataroger"],
+  "confirmations": 0,
+  "buttons": {
+    "1": "cross",
+    "2": "circle",
+    "3": "square",
+    "4": "triangle",
+    "5": "r1",
+    "6": "l1",
+    "7": "options",
+    "8": "share",
+    "9": "r3",
+    "10": "l3",
+    "11": "home",
+    "19": "plus",
+    "20": "minus",
+    "21": "dial-cw",
+    "22": "dial-ccw",
+    "23": "dial-press"
+  },
+  "dpad": "game",
+  "labels": {
+    "l1": "Left paddle",
+    "l3": "LSB",
+    "r1": "Right paddle",
+    "r3": "RSB"
+  }
+}

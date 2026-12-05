@@ -1,0 +1,32 @@
+<Window x:Class="Fh6ButtonIconsFix.App.CustomizeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="FH6 Button Icons Fix" Width="680" Height="660" MinWidth="620" MinHeight="420" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" Background="{StaticResource WindowBrush}" Icon="app.ico"
+        FontFamily="{StaticResource UiFont}">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <TextBlock x:Name="HeadingText" Style="{StaticResource TitleText}" Margin="0,0,0,8" />
+        <TextBlock Grid.Row="1" Style="{StaticResource SecondaryText}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,14"
+                   Text="Give any button your own picture or name. A picture is a PNG file with a transparent background, best at 400×400 and drawn bold: the game shows it at about 40 pixels. Leave a name empty to keep the built-in one." />
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel x:Name="Rows" Margin="0,0,10,0" />
+        </ScrollViewer>
+        <Grid Grid.Row="3" Margin="0,16,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <!-- Always takes its space, so the Done button does not move when a note appears. -->
+            <TextBlock x:Name="NoteText" Style="{StaticResource SecondaryText}" FontSize="12.5" TextWrapping="Wrap" VerticalAlignment="Center"
+                       Margin="0,0,14,0" MinHeight="34" />
+            <Button Grid.Column="1" Style="{StaticResource PrimaryButton}" Padding="22,8" VerticalAlignment="Center" IsDefault="True" IsCancel="True"
+                    Content="Done" Click="OnDone" />
+        </Grid>
+    </Grid>
+</Window>

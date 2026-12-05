@@ -12,6 +12,7 @@ using System.Windows.Threading;
 using Fh6ButtonIconsFix.Core;
 using Fh6ButtonIconsFix.Core.Builder;
 using Fh6ButtonIconsFix.Core.Catalog;
+using Fh6ButtonIconsFix.Core.Profiles;
 using Fh6ButtonIconsFix.Core.Symbols;
 
 namespace Fh6ButtonIconsFix.App;
@@ -843,6 +844,20 @@ public partial class BuilderView : UserControl
         saved.Children.Add(Hint($"{_builder.DisplayName} now works on this PC. Install the icons from the launcher to see it in the game."));
         AddBody(Card(saved));
 
+        // Optional: the player's own pictures and names for this profile.
+        var customize = new Grid();
+        customize.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        customize.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var customizeText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        customizeText.Children.Add(CardLabel("Make it look like your wheel (optional)"));
+        customizeText.Children.Add(Lead("Use your own pictures and names for the buttons, such as the real shape of a paddle."));
+        customize.Children.Add(customizeText);
+        var customizeButton = new Button { Content = "Customize", Style = (Style)FindResource("SecondaryButton"), FontSize = 13, Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        customizeButton.Click += (_, _) => CustomizeSaved();
+        Grid.SetColumn(customizeButton, 1);
+        customize.Children.Add(customizeButton);
+        AddBody(Card(customize));
+
         var share = new StackPanel();
         share.Children.Add(CardLabel("Share it with other players"));
         share.Children.Add(Lead("Send the mapping to the developer. It is checked and added to the next "
@@ -874,6 +889,20 @@ public partial class BuilderView : UserControl
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
         });
         AddBody(Card(share));
+    }
+
+    // The saved profile is read back from disk, so the window edits exactly what the launcher will load.
+    private void CustomizeSaved()
+    {
+        var result = ProfileLoader.Load(Path.Combine(_profilesRoot, _builder.SavedId!), _symbols, ProfileSource.Local);
+        if (result.Profile is not { } profile)
+        {
+            AppLog.Error("builder", $"The saved profile could not be read back: {string.Join(" | ", result.Errors)}");
+            DialogWindow.Notice(OwnerWindow, "Could not open the profile", string.Join(Environment.NewLine, result.Errors));
+            return;
+        }
+
+        CustomizeWindow.Show(OwnerWindow, profile, _symbols);
     }
 
     private void SendToDeveloper()

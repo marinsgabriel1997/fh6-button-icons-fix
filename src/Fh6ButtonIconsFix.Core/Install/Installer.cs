@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Fh6ButtonIconsFix.Core.Archives;
 using Fh6ButtonIconsFix.Core.Profiles;
+using Fh6ButtonIconsFix.Core.StringTables;
 using Fh6ButtonIconsFix.Core.Xaml;
 
 namespace Fh6ButtonIconsFix.Core.Install;
@@ -104,7 +106,10 @@ public sealed partial class Installer
         try
         {
             var stringTables = GameFiles.ToDiskPath(install.ContentPath, GameFiles.StringTablesFolder);
-            var result = PatchBuilder.Build(backup, stringTables, profile, progress);
+            var steamLanguage = SteamLanguage.Read(install.ContentPath);
+            var preferred = GameLanguagePriority.PreferredCodes(steamLanguage, CultureInfo.CurrentUICulture.Name);
+            AppLog.Info("install", $"Languages patched first: {(preferred.Count == 0 ? "none known" : string.Join(", ", preferred))} (Steam language {steamLanguage ?? "unknown"}, Windows language {CultureInfo.CurrentUICulture.Name})");
+            var result = PatchBuilder.Build(backup, stringTables, profile, progress, preferred);
 
             progress?.Report("Verifying the patched files");
             AppLog.Info("install", "Verifying the patched files");
@@ -363,6 +368,9 @@ public sealed partial class Installer
         var sameStart = names.Count >= originalNames.Count && names.Take(originalNames.Count).SequenceEqual(originalNames);
         if (!sameStart || (path == GameFiles.UiZip && names.Count != originalNames.Count))
             throw new InstallException($"The patched {path} does not keep the original entries in order.");
+        // The game does not start when UI.zip changes size or its entries move.
+        if (path == GameFiles.UiZip && !AlignedZip.HasSameLayout(original, built))
+            throw new InstallException($"The patched {path} does not keep the size and layout of the original.");
     }
 
     private void RequireClosedGame()
